@@ -1,0 +1,29 @@
+{
+  "name": "afterfold",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "npm run check && next build --webpack",
+    "start": "serve out -l tcp://127.0.0.1:3417 --no-clipboard",
+    "sync": "python3 scripts/sync.py",
+    "check": "node scripts/check.mjs && tsc --noEmit",
+    "test": "node scripts/check.mjs && python3 -m unittest discover -s tests"
+  },
+  "dependencies": {
+    "lucide-react": "^0.577.0",
+    "next": "16.5.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@playwright/cli": "^0.1.27",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "prettier": "^3.10.3",
+    "serve": "^14.2.4",
+    "sharp": "^0.35.6",
+    "typescript": "^5.9.3"
+  }
+}
