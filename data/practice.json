@@ -1,0 +1,88 @@
+{
+  "credit": {
+    "name": "信贷违约",
+    "task": "二分类",
+    "question": "怎样区分还款压力和贷款规模？",
+    "competition": "home-credit-default-risk",
+    "case": "Home Credit",
+    "metric": "Log Loss",
+    "unit": "每行一笔独立申请。用申请时可见的信息预测违约概率。",
+    "split": "先分出 300 笔最终检验申请，再对 1,500 笔开发样本做分层五折。每折训练 1,200 笔，验证 300 笔。所有明细按申请日截断，同一申请只进入一份验证集。",
+    "measure": "用 Log Loss 衡量概率误差，真实类别的预测概率越低，惩罚越重。辅助看 ROC AUC 判断排序是否改善。原比赛按 AUC 排名。",
+    "baseline": "月收入、贷款额、月供和地区编号。起点是四列申请主表信息。",
+    "slice": "历史记录",
+    "tip": "比较有历史和无历史的申请，再看哪组对月供负担较高的人最有效。",
+    "fields": {
+      "income": "月收入", "loan": "贷款额", "payment": "月供", "region": "地区编号",
+      "debt_income": "贷款 / 年收入", "burden": "月供 / 月收入",
+      "records": "历史笔数", "max_late": "最大逾期天数", "mean_late": "平均逾期天数",
+      "recent_n": "近期笔数", "recent_mean": "近期平均天数", "change": "逾期均值差"
+    },
+    "groups": [
+      {
+        "title": "偿付压力",
+        "method": "ratio",
+        "code": "burden = payment / income\ndebt_income = loan / (12 * income)",
+        "why": "月供相同，收入不同，负担比例也不同。直接提供比率，让树用一次切分识别相对压力。",
+        "risk": "先对齐金额单位与周期。示例收入为正，真实数据要将零分母单独标记并返回缺失值。"
+      },
+      {
+        "title": "多表历史聚合",
+        "method": "aggregate",
+        "code": "past = events[events.known_day < 0]\npast.groupby('app').late.agg(['size', 'max', 'mean'])",
+        "why": "把多条还款记录压缩到申请粒度。笔数反映证据量，最大值和均值区分偶发逾期与持续压力。",
+        "risk": "按已知日期截断，再左连接。无历史者笔数填 0，最大值和均值保留缺失，防止与按时还款混淆。"
+      },
+      {
+        "title": "近期变化",
+        "method": "trend",
+        "code": "recent = past[past.known_day >= -90]\nchange = recent_mean - mean_late",
+        "why": "近期均值高于长期均值时，可能是压力正在上升。把近 90 天的笔数也交给模型。",
+        "risk": "两个窗口存在重叠，近期变化依赖全历史均值。消融时移除的是模型输入列，构造变化量仍需历史明细。"
+      }
+    ]
+  },
+  "retail": {
+    "name": "门店销量",
+    "task": "时间回归",
+    "question": "预测下周销量，哪些门店会退步？",
+    "competition": "m5-forecasting-accuracy",
+    "case": "M5 Forecasting",
+    "metric": "MAE",
+    "unit": "32 家门店，每周关账后一次预测未来 7 天的销量。",
+    "split": "先用 28 天预热特征，D29 起产生训练样本。以 D127、134、141、148、155 为首日做五次向前验证，每窗 7 天。训练样本只来自更早的整周。D162–168 留给最后一次检验。",
+    "measure": "教学任务用 MAE 表示每店每天平均差多少件，并用 WAPE 查看绝对误差占总销量的比例。M5 原赛的 WRMSSE 另外涉及层级和销售额权重。",
+    "baseline": "门店体量、常规定价、星期和已知节假日。所有训练与验证行都用同样的预测起点定义。",
+    "slice": "门店体量",
+    "tip": "打开三组特征后，对比小店与大店的 MAE，再看历史均值对低销量门店是否合适。",
+    "fields": {
+      "size": "门店体量", "price": "常规定价", "weekday": "星期", "holiday": "节假日",
+      "lag7": "上周同日", "lag14": "上上周同日", "week": "过去 7 天均值",
+      "month": "过去 28 天均值", "trend": "短长均值差", "discount": "计划折扣比例",
+      "planned_price": "计划到手价", "promo_volume": "折扣 × 周均"
+    },
+    "groups": [
+      {
+        "title": "同星期滞后",
+        "method": "lag",
+        "code": "lag7 = demand[d - 7]\nlag14 = demand[d - 14]",
+        "why": "同星期销量能反映稳定的周内节奏。分别提供一周前和两周前的实测值。",
+        "risk": "本题最长步长为 7 天。若改成一次预测 28 天，第 8 天起就拿不到目标日的真实 lag_7。"
+      },
+      {
+        "title": "滚动水平与趋势",
+        "method": "rolling",
+        "code": "week = demand[start-7:start].mean(axis=0)\ntrend = week - month",
+        "why": "同时用最近 7 天、28 天的均值和两者的差。短窗捕捉变化，长窗平滑偶发波动。",
+        "risk": "start 是预测周首日。七天共享同一份历史窗口，不能每天读入验证期内新发生的销量。"
+      },
+      {
+        "title": "促销与规模交互",
+        "method": "interaction",
+        "code": "planned_price = price * (1 - discount)\npromo_volume = discount * week",
+        "why": "同样打九折，平时卖 10 件和卖 100 件的店可能有不同的绝对增量。交互项把折扣与历史规模关联起来。",
+        "risk": "只用预测前已确定的排期和价格。交互项依赖上周均值，移除滚动组后仍保留这个衍生信号。"
+      }
+    ]
+  }
+}

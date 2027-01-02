@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
+  PanelsTopLeft,
   BookOpen,
   Bookmark,
   ArrowRight,
@@ -17,11 +19,34 @@ import {
   List,
   Check,
   Sparkles,
+  LibraryBig,
+  FlaskConical,
+  GraduationCap,
+  Layers,
 } from "lucide-react";
-import type { Competition } from "./page";
+import {
+  basePath,
+  href,
+  methods,
+  studies,
+  type Competition,
+  type View,
+  solutions,
+} from "./catalog";
+import { findMatches, parseTerms } from "./search";
+import { MethodFilter, Hits, JumpToMethod } from "./lookup";
+import Guide from "./guide";
+import Lab from "./lab";
+import Learning, { useJournal } from "./learning";
 import Read from "./read";
+const Practice = dynamic(() => import("./practice"), {
+  loading: () => (
+    <div className="empty" role="status">
+      加载表格实战…
+    </div>
+  ),
+});
 
-const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
 const savedKey = "afterfold.bookmarks.v1";
 const initial = {
   q: "",
@@ -32,20 +57,34 @@ const initial = {
   limit: 12,
   links: false,
   tabular: false,
+  feature: "",
+  model: "",
+  validation: "",
+  deep: false,
 };
 type Filters = typeof initial;
 const tasks = ["全部", "二分类", "多分类", "回归", "时间序列"];
-const titles = [
-  "m5-forecasting-accuracy",
-  "home-credit-default-risk",
-  "recruit-restaurant-visitor-forecasting",
-];
-function route() {
-  const url = new URL(location.href);
-  return {
-    saved: url.searchParams.has("saved"),
-    id: url.searchParams.get("read"),
-  };
+const titles = Object.keys(studies);
+function route(): View {
+  const p = new URLSearchParams(location.search);
+  return Object.fromEntries(
+    [
+      "read",
+      "solution",
+      "saved",
+      "learn",
+      "lab",
+      "study",
+      "trial",
+      "work",
+      "block",
+      "step",
+      "config",
+      "against",
+    ]
+      .filter((key) => p.get(key))
+      .map((key) => [key, p.get(key)!]),
+  );
 }
 function readSaved(): string[] {
   try {
@@ -54,28 +93,6 @@ function readSaved(): string[] {
   } catch {
     return [];
   }
-}
-function matches(c: Competition, q: string) {
-  if (!q) return true;
-  const text = [
-    c.title,
-    c.id,
-    c.alias,
-    c.tabular ? "表格 Tabular" : "",
-    c.year,
-    c.description,
-    c.metric,
-    c.kind,
-    c.task,
-    c.note && JSON.stringify(c.note),
-  ]
-    .join(" ")
-    .toLowerCase();
-  return q
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .every((token) => text.includes(token));
 }
 function Feature({
   c,
@@ -92,36 +109,38 @@ function Feature({
   return (
     <section
       className="hero"
-      style={{ backgroundImage: `url(${basePath}/art/${n.art}.webp)` }}
+      style={{
+        backgroundImage: `url(${basePath}/art/${n.art > 2 ? "card-" : ""}${n.art}.webp)`,
+      }}
       aria-label="精选推荐"
     >
       <div className="hero-copy" key={c.id}>
         <div className="kicker">
-          <Sparkles size={16} /> 本期精选 <i /> VOL. 0{slide + 1}
+          <Sparkles size={16} /> 深度研读 <i /> {n.task}
         </div>
         <h1>{n.name}</h1>
         <p>
-          {n.zh} <span>·</span>{" "}
-          {
-            [
-              "学习多层级时间序列预测",
-              "用多表特征刻画还款行为",
-              "从预订信息中提取客流信号",
-            ][slide]
-          }
+          {n.zh} <span>·</span> {studies[c.id].lesson}
         </p>
         <button className="cta" onClick={open}>
-          阅读方案 <ArrowRight size={17} />
+          进入研读 <ArrowRight size={17} />
         </button>
       </div>
       <div className="pager">
         <span className="serial">
-          0{slide + 1} <i /> 03
+          {String(slide + 1).padStart(2, "0")} <i />{" "}
+          {String(titles.length).padStart(2, "0")}
         </span>
-        <button aria-label="上一期" onClick={() => change((slide + 2) % 3)}>
+        <button
+          aria-label="上一期"
+          onClick={() => change((slide - 1 + titles.length) % titles.length)}
+        >
           <ChevronLeft />
         </button>
-        <button aria-label="下一期" onClick={() => change((slide + 1) % 3)}>
+        <button
+          aria-label="下一期"
+          onClick={() => change((slide + 1) % titles.length)}
+        >
           <ChevronRight />
         </button>
       </div>
@@ -136,10 +155,8 @@ export default function Library({
   rows: Competition[];
   order: string[];
 }) {
-  const [view, setView] = useState<{ id: string | null; saved: boolean }>({
-    saved: false,
-    id: null,
-  });
+  const [view, setView] = useState<View>({});
+  const journal = useJournal();
   const [saved, setSaved] = useState<string[]>([]);
   const [dark, setDark] = useState(false);
   const [warn, setWarn] = useState(false);
@@ -149,9 +166,19 @@ export default function Library({
   const [more, setMore] = useState(false);
   const search = useRef<HTMLInputElement>(null);
 
-  const filtered = !!(f.q || f.year || f.task || f.links || f.tabular);
+  const filtered = !!(
+    f.q ||
+    f.year ||
+    f.task ||
+    f.links ||
+    f.tabular ||
+    f.model ||
+    f.feature ||
+    f.validation ||
+    f.deep
+  );
   const curated = order.map((id) => rows.find((r) => r.id === id)!);
-  const current = rows.find((r) => r.id === view.id);
+  const current = rows.find((r) => r.id === view.read);
   const feature = curated.find((r) => r.id === titles[slide])!;
   const all = view.saved
     ? saved
@@ -160,14 +187,29 @@ export default function Library({
     : f.scope === "全部比赛"
       ? rows
       : curated;
-  const visible = all.filter(
-    (c) =>
-      (!f.tabular || c.tabular) &&
-      (!f.task || c.task === f.task) &&
-      (!f.year || c.year === Number(f.year)) &&
-      (!f.links || c.count > 0 || c.note) &&
-      matches(c, f.q),
-  );
+  const methodFilters = [f.model, f.feature, f.validation].filter(Boolean);
+  const terms = parseTerms(f.q, methods, methodFilters);
+  const hits = new Map<string, string[]>();
+  const visible = all
+    .filter(
+      (c) =>
+        (!f.tabular || c.tabular) &&
+        (!f.task || c.task === f.task) &&
+        (!f.year || c.year === Number(f.year)) &&
+        (!f.links || c.count > 0 || c.note) &&
+        (!f.deep || !!studies[c.id]),
+    )
+    .filter((c) => {
+      if (!terms.words.length && !terms.methods.length) return true;
+      const result = findMatches(
+        c,
+        terms,
+        solutions,
+        methodFilters.length ? undefined : studies[c.id],
+      );
+      if (result.hits.length) hits.set(c.id, result.hits);
+      return result.matched;
+    });
   if (f.sort === "最新比赛") visible.sort((a, b) => b.year - a.year);
   if (f.sort === "参赛最多")
     visible.sort((a, b) => Number(b.teams) - Number(a.teams));
@@ -184,7 +226,7 @@ export default function Library({
     const restore = () => {
       const state = history.state;
       setView(route());
-      setFilters(state?.afFilters ?? initial);
+      setFilters({ ...initial, ...state?.afFilters });
       setSaved(readSaved());
       if (state?.afScroll != null)
         requestAnimationFrame(() =>
@@ -215,33 +257,31 @@ export default function Library({
       window.removeEventListener("storage", update);
     };
   }, []);
-  function go(shelf = false, id?: string, filters = initial) {
-    const params = new URLSearchParams();
-    if (shelf) params.set("saved", "1");
-    if (id) params.set("read", id);
+  function navigate(to: View, filters: Filters = initial, inside = false) {
     history.replaceState(
       { ...history.state, afFilters: f, afScroll: window.scrollY },
       "",
     );
-    history.pushState(
-      { afFilters: filters, inside: !!id },
-      "",
-      basePath + "/" + (params.size ? "?" + params.toString() : ""),
-    );
-    setView({ saved: shelf, id: id || null });
+    history.pushState({ afFilters: filters, inside }, "", href(to));
+    setView(to);
     setFilters(filters);
     setMore(false);
     window.scrollTo(0, 0);
   }
+  const visit = (to: View) => navigate(to, initial, true);
+  function replace(to: View) {
+    history.replaceState({ ...history.state, afScroll: null }, "", href(to));
+    setView(to);
+  }
   function open(id: string) {
-    go(view.saved, id, f);
+    visit({ read: id, ...(view.saved ? { saved: "1" } : {}) });
   }
   function back() {
     if (history.state?.inside) {
       history.back();
       return;
     }
-    go(view.saved, undefined, f);
+    navigate(view.saved ? { saved: "1" } : {});
   }
   function toggle(id: string) {
     const next = saved.includes(id)
@@ -270,14 +310,14 @@ export default function Library({
   function reset() {
     patch({ ...initial, scope: f.scope });
   }
-  const grid = !list && (view.saved || f.scope === "精选研读");
+  const grid = !hits.size && !list && (view.saved || f.scope === "精选研读");
   return (
     <div className={"site" + (dark ? " night" : "")}>
       <header>
         <div className="wrap top">
           <button
             className="brand"
-            onClick={() => go()}
+            onClick={() => navigate({})}
             aria-label="AfterFold 首页"
           >
             <svg viewBox="0 0 38 32" aria-hidden="true">
@@ -290,13 +330,46 @@ export default function Library({
             AfterFold
           </button>
           <nav>
-            <button aria-pressed={!view.saved} onClick={() => go()}>
+            <button
+              aria-pressed={
+                !view.saved &&
+                !view.learn &&
+                !view.lab &&
+                !view.study &&
+                !view.work
+              }
+              onClick={() => navigate({})}
+            >
               <Compass />
               比赛探索
             </button>
-            <button aria-pressed={view.saved} onClick={() => go(true)}>
-              <Bookmark />
-              我的收藏{saved.length > 0 && <small>{saved.length}</small>}
+            <button
+              aria-pressed={!!view.work}
+              onClick={() => navigate({ work: "home-credit" })}
+            >
+              <PanelsTopLeft />
+              表格实战
+            </button>
+            <button
+              aria-pressed={!!view.learn}
+              onClick={() => navigate({ learn: "all" })}
+            >
+              <LibraryBig />
+              技术百科
+            </button>
+            <button
+              aria-pressed={!!view.lab}
+              onClick={() => navigate({ lab: "split" })}
+            >
+              <FlaskConical />
+              实验室
+            </button>
+            <button
+              aria-pressed={!!view.study || !!view.saved}
+              onClick={() => navigate({ study: "path" })}
+            >
+              <GraduationCap />
+              我的学习
             </button>
           </nav>
           <div className="tools">
@@ -306,10 +379,17 @@ export default function Library({
                 ref={search}
                 aria-label="搜索比赛、模型或关键词"
                 value={current ? "" : f.q}
-                placeholder="搜索比赛、模型或关键词"
+                placeholder="搜比赛或技术"
                 onChange={(e) => {
                   const q = e.target.value;
-                  if (current) go(false, undefined, { ...initial, q });
+                  if (
+                    current ||
+                    view.learn ||
+                    view.lab ||
+                    view.study ||
+                    view.work
+                  )
+                    navigate({}, { ...initial, q });
                   else patch({ q });
                 }}
               />
@@ -336,14 +416,48 @@ export default function Library({
           </div>
         </div>
       </header>
-      {warn && (
+      {(warn || journal.unavailable) && (
         <p role="alert" className="wrap">
-          浏览器禁用了本地存储，收藏仅在当前页面有效。
+          无法读写本地存储，部分记录可能仅在当前页面有效。请及时导出。
         </p>
       )}
       <main className="wrap">
         {current ? (
-          <Read key={current.id} c={current} mark={mark(current)} back={back} />
+          <Read
+            key={current.id + (view.solution || "")}
+            c={current}
+            mark={mark(current)}
+            back={back}
+            focus={view.solution}
+            visit={visit}
+            journal={journal}
+          />
+        ) : view.work ? (
+          <Practice
+            view={view}
+            visit={visit}
+            replace={replace}
+            journal={journal}
+          />
+        ) : view.learn ? (
+          <Guide
+            id={view.learn}
+            rows={curated}
+            visit={visit}
+            back={back}
+            journal={journal}
+          />
+        ) : view.lab ? (
+          <Lab id={view.lab} visit={visit} />
+        ) : view.study ? (
+          <Learning
+            tab={view.study}
+            trial={view.trial}
+            rows={curated}
+            visit={visit}
+            journal={journal}
+            saved={saved.length}
+          />
         ) : (
           <>
             {!view.saved && !filtered && f.scope === "精选研读" && (
@@ -384,7 +498,12 @@ export default function Library({
                     onClick={() => setMore(!more)}
                   >
                     <SlidersHorizontal />
-                    筛选{(f.year || f.links) && <b />}
+                    筛选
+                    {(f.year ||
+                      f.links ||
+                      f.feature ||
+                      f.model ||
+                      f.validation) && <b />}
                   </button>
                   <label className="sort">
                     <ArrowUpDown />
@@ -401,7 +520,7 @@ export default function Library({
                       )}
                     </select>
                   </label>
-                  {(view.saved || f.scope === "精选研读") && (
+                  {!hits.size && (view.saved || f.scope === "精选研读") && (
                     <button
                       className="switch"
                       aria-label={list ? "网格视图" : "列表视图"}
@@ -422,6 +541,13 @@ export default function Library({
                     {v}
                   </button>
                 ))}
+                <button
+                  aria-pressed={f.deep}
+                  onClick={() => patch({ deep: !f.deep })}
+                >
+                  <Layers />
+                  深度案例
+                </button>
                 {!view.saved && f.scope === "全部比赛" && (
                   <button
                     aria-pressed={f.tabular}
@@ -438,6 +564,21 @@ export default function Library({
               </div>
               {more && (
                 <div className="filters">
+                  <MethodFilter
+                    group="特征"
+                    value={f.feature}
+                    change={(feature) => patch({ feature })}
+                  />
+                  <MethodFilter
+                    group="验证"
+                    value={f.validation}
+                    change={(validation) => patch({ validation })}
+                  />
+                  <MethodFilter
+                    group="模型"
+                    value={f.model}
+                    change={(model) => patch({ model })}
+                  />
                   <label>
                     比赛年份{" "}
                     <select
@@ -463,9 +604,23 @@ export default function Library({
                   <button onClick={reset}>清空条件</button>
                 </div>
               )}
+              {!more && methodFilters.length > 0 && (
+                <button
+                  className="selected-filters"
+                  onClick={() => setMore(true)}
+                >
+                  {methodFilters.map((k) => methods[k].zh).join(" · ")}{" "}
+                  <SlidersHorizontal />
+                </button>
+              )}
+              {terms.methods.length === 1 && f.q && (
+                <JumpToMethod id={terms.methods[0]} visit={visit} />
+              )}
               {(filtered || (!view.saved && f.scope === "全部比赛")) && (
                 <div className="summary" aria-live="polite">
                   {visible.length} 场比赛
+                  {hits.size > 0 &&
+                    " · " + [...hits.values()].flat().length + " 份匹配方案"}
                   {!view.saved && f.scope === "全部比赛"
                     ? " · 未研读比赛的任务类别由标题和指标推测"
                     : ""}
@@ -479,8 +634,16 @@ export default function Library({
               <div className={grid ? "grid" : "rows"}>
                 {visible.slice(0, f.limit).map((c) => {
                   const n = c.note;
+                  const matches = hits.get(c.id);
                   return (
-                    <article className={"card" + (!n ? " raw" : "")} key={c.id}>
+                    <article
+                      className={
+                        "card" +
+                        (!n ? " raw" : "") +
+                        (matches ? " matched" : "")
+                      }
+                      key={c.id}
+                    >
                       {grid && (
                         <div
                           className="thumb"
@@ -508,7 +671,22 @@ export default function Library({
                           </button>
                         </h3>
                         <p>{n?.zh || c.alias || c.description}</p>
-                        {n && (
+                        {!matches &&
+                          terms.methods.length === 1 &&
+                          studies[c.id] && (
+                            <p className="case-hit">
+                              建模拆解 · {studies[c.id].question}
+                            </p>
+                          )}
+                        {matches && (
+                          <Hits
+                            repos={matches}
+                            c={c}
+                            visit={visit}
+                            terms={terms.methods}
+                          />
+                        )}
+                        {n && !matches && (
                           <div className="tags">
                             {n.tags.slice(1).map((t) => (
                               <span key={t}>{t}</span>
@@ -518,6 +696,9 @@ export default function Library({
                       </div>
                       <div className="count">
                         <BookOpen />
+                        {studies[c.id] && (
+                          <span className="deep-label">深度案例</span>
+                        )}
                         {n
                           ? n.solutions.length + " 篇研读"
                           : c.count
@@ -541,7 +722,7 @@ export default function Library({
                   <button
                     className="primary"
                     onClick={() =>
-                      view.saved && !saved.length ? go() : reset()
+                      view.saved && !saved.length ? navigate({}) : reset()
                     }
                   >
                     {view.saved && !saved.length ? "去探索比赛" : "重置筛选"}

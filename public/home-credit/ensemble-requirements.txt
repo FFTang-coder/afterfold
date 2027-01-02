@@ -1,0 +1,2 @@
+-r multitable-requirements.txt
+catboost==1.2.8

@@ -2,14 +2,7 @@ import index from "../data/index.json";
 import aliases from "../data/aliases.json";
 import notes from "../data/notes.json";
 import Library from "./library";
-export type Note = (typeof notes)[keyof typeof notes];
-export type Competition = Omit<(typeof index)[number], "links"> & {
-  count: number;
-  task: string;
-  tabular: boolean;
-  alias: string;
-  note?: Note;
-};
+import type { Competition, Note } from "./catalog";
 
 function suggestTask(title: string, metric: string) {
   if (/multi.class|multiclass/i.test(title)) return "多分类";

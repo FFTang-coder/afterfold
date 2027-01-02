@@ -1,0 +1,563 @@
+{
+  "KazukiOnodera/Home-Credit-Default-Risk": {
+    "rank": "第 2 名",
+    "title": "分时间窗聚合多张历史表",
+    "feature": "近 1 / 2 / 3 年及全量统计",
+    "model": "LightGBM 特征评估",
+    "validation": "LightGBM 七折 CV（该脚本）",
+    "blend": "",
+    "summary": "当前申请做差值与比率，历史表分别按多个时间跨度聚合。征信和过往申请还保留首末记录，补充均值抹掉的变化方向。作者负责团队的特征工程部分。",
+    "techniques": [
+      "aggregate",
+      "lgb",
+      "early-stop",
+      "ratio"
+    ],
+    "evidence": {
+      "file": "py/802_cv_lgb.py",
+      "revision": "41eb0c0679dbf6cc156f8d3e699b40be731d6e9a",
+      "lines": "L30-L123",
+      "locator": "NFOLD、lgb.cv",
+      "observation": "脚本配置七折，按 AUC 早停。文件中的 GroupKFold 配置和传入分组的代码均被注释。"
+    },
+    "why": "近一年与全历史分别聚合，能分开近期压力与长期基线。先检查一条申请在各张表中能关联多少条明细。",
+    "risk": "若同一客户有多笔申请，先确认可用的客户标识。仅凭申请编号无法保证客户隔离。"
+  },
+  "oskird/Kaggle-Home-Credit-Default-Risk-Solution": {
+    "rank": "Top 3%",
+    "title": "让趋势和聚类补充手工特征",
+    "feature": "Featuretools 趋势、GMM 聚类",
+    "model": "LightGBM、XGBoost、随机森林、神经网络",
+    "validation": "分层五折，生成 OOF",
+    "blend": "神经网络 Stacking",
+    "summary": "按数据表组织特征代码，先用 LightGBM 筛选组合。对征信和历史申请做聚类，补充变化趋势。第二层用神经网络组合七个基模型。",
+    "techniques": [
+      "aggregate",
+      "trend",
+      "selection",
+      "lgb",
+      "xgb",
+      "forest",
+      "neural",
+      "stack",
+      "stratified",
+      "oof"
+    ],
+    "evidence": {
+      "file": "Model/model - single model for stacking (LightGBM as example).py",
+      "revision": "1ecd2d8b031ec27bf645f2dab80dba9daf534612",
+      "lines": "L15-L45",
+      "locator": "folds.split、oof_preds",
+      "observation": "基模型示例按标签分层，验证折概率写回原行，测试预测按折平均。"
+    },
+    "why": "把趋势与静态水平同时输入，能区分余额相同、还款轨迹相反的客户。折外预测使第二层接触未见样本的分数。",
+    "risk": "用这批 OOF 训练二层后，仍需用独立数据评估整个堆叠流程。"
+  },
+  "jamesdellinger/kaggle_home_credit_default_risk_competition": {
+    "rank": "Top 8%",
+    "title": "比较目标编码与排名融合",
+    "feature": "历史聚合、目标编码",
+    "model": "LightGBM",
+    "validation": "定义分层五折，调用已注释",
+    "blend": "平均排名",
+    "summary": "在手工特征和聚合统计上引入 Target Encoding。融合时先把不同预测转成排名，再平均。阅读时可特别检查编码统计在哪一折计算。",
+    "techniques": [
+      "aggregate",
+      "target",
+      "lgb",
+      "rank"
+    ],
+    "evidence": {
+      "file": "kernel_home_credit_putting_all_the_steps_together_v10.ipynb",
+      "revision": "8276951ca95a5a0f0060bbbab2c6737c13fbc8e1",
+      "lines": "",
+      "locator": "cross_validate、target_encode",
+      "observation": "自定义验证函数中有五折分层与折内目标编码，公开版本的验证调用被注释。最终训练段另行构造训练、测试编码。"
+    },
+    "why": "同一职业或组织的历史风险可为稀有属性提供信息。构造训练特征时，还需避免每一行通过类别均值看见自己。",
+    "risk": "外层隔离与内层交叉编码各有用途。当前脚本未证明使用了训练折内部的二次交叉拟合。"
+  },
+  "matthiasanderer/m5-accuracy-competition": {
+    "rank": "第 2 名",
+    "title": "让单品之和与上层预测对齐",
+    "feature": "明细层和汇总层分开处理",
+    "model": "底层 LightGBM、上层 N-BEATS",
+    "validation": "末 28 天与训练集重叠（提交脚本）",
+    "blend": "多组损失系数融合、层级对齐",
+    "summary": "分别训练底层商品与上层汇总序列，最后用独立的对齐步骤修正输出。作者对底层使用五种损失系数。建议从 m5-alignandsubmit.ipynb 理解不同层级如何交换信息。",
+    "techniques": [
+      "lgb",
+      "blend"
+    ],
+    "evidence": {
+      "file": "m5-final-XX.ipynb",
+      "revision": "42f6df988cdd639f27f758e10a6be650b8a4edc0",
+      "lines": "",
+      "locator": "train_mask、valid_mask",
+      "observation": "此提交脚本的 valid_mask 取训练掩码中的末 28 天。两个集合有重叠，日志不能充当独立泛化评估。"
+    },
+    "why": "门店汇总序列往往比单品销量平滑，可用来约束底层总量。先统计上下层偏差，再决定是否分摊调整。",
+    "risk": "总量更准也可能掩盖单品退化。单独对比低销量商品，并在训练期之外回测。"
+  },
+  "btrotta/kaggle-m5": {
+    "rank": "公开方案",
+    "title": "每个预测步长单独建模",
+    "feature": "多粒度滞后、7 / 14 / 28 天均值",
+    "model": "LightGBM",
+    "validation": "留出 28 天，验证集用于早停",
+    "blend": "",
+    "summary": "预测第 n 天时，将销量特征回移 n 天，避免使用尚未出现的销量。按商品门店、跨店商品、门店部门三个粒度统计，计算时排除首次销售之前的记录。",
+    "techniques": [
+      "lag",
+      "rolling",
+      "lgb",
+      "time",
+      "aggregate",
+      "early-stop"
+    ],
+    "evidence": {
+      "file": "predict.py",
+      "revision": "f1acb30676fadd8d175131d822fe39fc83c3ec48",
+      "lines": "L168-L249",
+      "locator": "calc_lags、first_predict",
+      "observation": "脚本用第 1914 至 1941 天作验证，训练取此前一年且排除 12 月。预测每推进一步便调整可用滞后量，再训练对应模型。"
+    },
+    "why": "直接多步预测把每个步长看成不同任务。远期模型不会把前一天的预测误差重新作为真实输入。",
+    "risk": "单个时间窗容易受节日影响。排除 12 月是本场选择，迁移前需对照多个包含旺季的窗口。"
+  },
+  "stephenllh/m5-accuracy": {
+    "rank": "第 248 名",
+    "title": "从两个滚动窗口开始",
+    "feature": "7 天与 28 天滚动均值",
+    "model": "LightGBM · Poisson",
+    "validation": "标签切片，时间边界待核实",
+    "blend": "",
+    "summary": "把时间序列转成表格问题，用一周与四周的滑动均值表达短期和近期需求。仓库将训练与推理拆成两个脚本，适合先检查两处构造窗口的截止日。",
+    "techniques": [
+      "lag",
+      "rolling",
+      "lgb"
+    ],
+    "evidence": {
+      "file": "src/train.py",
+      "revision": "3403cf6c364b5f59fdcd00f6336121ea72845fb7",
+      "lines": "L9-L50",
+      "locator": "objective、X_train.loc",
+      "observation": "训练脚本用 Poisson 目标、RMSE 监测和 .loc 标签切片。负标签的行为依赖索引，不能据此确认留出了最后一万行或连续 28 天。"
+    },
+    "why": "分别对 7 天与 28 天滞后量做滚动，短周期反映最近需求，长周期降低偶然波动。",
+    "risk": "第 8 天起，固定起点的 lag_7 需要用预测补齐或重新定义窗口。先断言每个特征的最晚来源日。"
+  },
+  "dkivaranovic/kaggledays-recruit": {
+    "rank": "第 3 名",
+    "title": "并行训练树模型和神经网络",
+    "feature": "订座、到店记录、天气",
+    "model": "LightGBM、Keras",
+    "validation": "单独生成验证集预测",
+    "blend": "加权平均",
+    "summary": "按来源生成特征，训练和提交脚本分开。作者报告私榜上加权结果的 RMSLE 为 0.505，优于两个单模型的 0.509 和 0.513。",
+    "techniques": [
+      "aggregate",
+      "calendar",
+      "lgb",
+      "neural",
+      "blend"
+    ]
+  },
+  "MaxHalford/kaggle-recruit-restaurant": {
+    "rank": "第 8 名",
+    "title": "从一个 Notebook 理解验证流程",
+    "feature": "针对客流构造特征",
+    "model": "LightGBM",
+    "validation": "交叉验证",
+    "blend": "",
+    "summary": "方案在 Solution.ipynb 中串起特征处理和交叉验证。适合沿着训练样本的生成过程看，同一个门店的历史信息如何进入验证部分。",
+    "techniques": [
+      "lgb"
+    ]
+  },
+  "XIUQI1994/Kaggle_Recruit-Restaurant-Visitor-Forecasting_": {
+    "rank": "第 11 名",
+    "title": "滚动加权均值与天气站匹配",
+    "feature": "近期客流、附近气象站",
+    "model": "Prophet 相关脚本",
+    "validation": "",
+    "blend": "",
+    "summary": "通过滚动加权均值表达近期客流。在餐厅周边 20 公里内选择降雨与气温数据覆盖较好的站点，将空间距离和观测完整度一起纳入考虑。",
+    "techniques": [
+      "rolling"
+    ]
+  },
+  "nimashahbazi/optiver-trading-close": {
+    "rank": "第 7 名",
+    "title": "让序列模型直接读取原始快照",
+    "feature": "原始输入、少量不平衡特征",
+    "model": "LSTM、ConvNet",
+    "validation": "全量提交配置，独立验证待核实",
+    "blend": "",
+    "summary": "仓库提供两个推理 Notebook。LSTM 直接处理原始特征，卷积分支使用少量不平衡量。可以对照输入张量，检查是哪些处理改变了模型看到的时间上下文。",
+    "techniques": [
+      "lstm",
+      "neural"
+    ],
+    "evidence": {
+      "file": "training/optiver-258-rnn-modeling-submit.ipynb",
+      "revision": "d34dd84fc43c62ed4c172c4f648582103b5ad596",
+      "lines": "",
+      "locator": "dates_train、dates_test",
+      "observation": "提交配置使用第 0 至 480 日训练，测试区间设为 −1。以第 390 日为界的切分只出现在注释里。"
+    },
+    "why": "短序列保留价量变化发生的顺序。先固定输入长度，再与相同历史长度的树模型比较。",
+    "risk": "跨股票、跨隔夜的相邻行不一定连续。测试起始窗口的填充方式也要与线上一致。"
+  },
+  "ParasSoni08/optiver-trading-at-the-close": {
+    "rank": "公开实现",
+    "title": "按交易日扩展训练窗口",
+    "feature": "价差、买卖失衡、30 秒动量",
+    "model": "线性回归、XGBoost",
+    "validation": "按交易日扩展窗口十折",
+    "blend": "",
+    "summary": "先按股票和时间排列竞价快照，再以交易日递增地扩展训练区间。每折检查训练日期早于验证日期，对比线性模型和树模型的 MAE。",
+    "techniques": [
+      "linear",
+      "xgb",
+      "time"
+    ],
+    "evidence": {
+      "file": "optiver_closing_price_prediction_final.ipynb",
+      "revision": "c37acd965813a7c40ef72d17b9b71fd67f96aafd",
+      "lines": "",
+      "locator": "unique_dates、TimeSeriesSplit",
+      "observation": "先对唯一交易日排序再划分十折，逐折检查训练末日严格早于验证首日，动量按股票和日期分组计算。"
+    },
+    "why": "每个验证时段严格晚于训练期，适合模拟按历史重新训练的服务。线性模型提供低复杂度参照。",
+    "risk": "按日期隔离后也应核查特征的观察截止秒，尤其是跨窗口统计和标签延迟。"
+  },
+  "moualexander23-eng/optiver-trading-at-the-close": {
+    "rank": "赛后实现",
+    "title": "把全市场状态作为参照",
+    "feature": "日内滚动、同时刻横截面",
+    "model": "LightGBM",
+    "validation": "按交易日分组五折",
+    "blend": "折间平均",
+    "summary": "每个时点计算跨股票的价差和不平衡统计，再与个股自身的滚动特征结合。按日期分组避免同日重叠，但分组本身不能保证训练日期早于验证日期。",
+    "techniques": [
+      "rolling",
+      "cross-section",
+      "lgb",
+      "group",
+      "oof",
+      "blend",
+      "early-stop"
+    ],
+    "evidence": {
+      "file": "src/train.py",
+      "revision": "4832c06765c8ec3071c206b56ad799db0231d310",
+      "lines": "L43-L85",
+      "locator": "GroupKFold、date_id",
+      "observation": "五折以 date_id 为组，按折早停并把验证预测写回原行。它隔离同日样本，但不约束各折先后顺序。"
+    },
+    "why": "市场整体同向波动时，同时刻的横截面统计可以解释共同变化。先检验个股价量信号再加入市场参照。",
+    "risk": "预测服务若逐只股票接收快照，整批市场均值可能无法及时计算。需要模拟部分股票迟到的误差。"
+  },
+  "Keiku/kaggle-airbnb-recruiting-new-user-bookings": {
+    "rank": "第 2 名",
+    "title": "跟踪不同随机种子的结果",
+    "feature": "以 run.R 串联流程",
+    "model": "R 实现",
+    "validation": "五折交叉验证",
+    "blend": "",
+    "summary": "作者提示公开代码因随机种子不同可能偏离提交版本，并给出五折成绩作为复现参考。阅读时可先记录多次运行的波动，再判断改动是否可靠。",
+    "techniques": [
+      "kfold"
+    ]
+  },
+  "svegapons/kaggle_airbnb": {
+    "rank": "第 3 名",
+    "title": "拆开模型训练和集成步骤",
+    "feature": "用户信息与会话记录",
+    "model": "Keras、XGBoost、sklearn",
+    "validation": "",
+    "blend": "独立融合脚本",
+    "summary": "不同模型使用各自的训练脚本，融合步骤集中在 ensemble.py。先看输入表的时间覆盖差异，再检查各分支是否按同一类别顺序输出。",
+    "techniques": [
+      "xgb",
+      "neural",
+      "blend"
+    ]
+  },
+  "paragkale/kaggle-airbnb": {
+    "rank": "第 9 名",
+    "title": "从会话明细构造用户特征",
+    "feature": "动作、设备与停留时长",
+    "model": "XGBoost",
+    "validation": "折内评估 NDCG@5",
+    "blend": "",
+    "summary": "会话脚本把缺失的动作类别设为专门的占位值，缺失时长填零。训练脚本按候选排名计算前五项指标，将特征预处理与最终排序分开检查。",
+    "techniques": [
+      "aggregate",
+      "xgb"
+    ]
+  },
+  "xiaozhouwang/kaggle-porto-seguro": {
+    "rank": "第 2 名",
+    "title": "核对简版融合的两个输入",
+    "feature": "类别计数、类别组合",
+    "model": "神经网络、LightGBM，完整版另有 XGBoost",
+    "validation": "GBM 脚本用分层五折和早停",
+    "blend": "简版重复引用同一列，完整版另有排名融合",
+    "summary": "作者列出神经网络与树模型两条训练流程，报告简版与完整提交的私榜差距约为 0.0003。阅读时先核对生成文件的代码，再估算额外训练成本。",
+    "techniques": [
+      "lgb",
+      "xgb",
+      "frequency",
+      "stratified",
+      "neural",
+      "rank",
+      "blend",
+      "early-stop"
+    ],
+    "evidence": {
+      "file": "code/simple_average.py",
+      "revision": "83d794f6dce63246aef67209bf596bdae54fea22",
+      "lines": "L5-L13",
+      "locator": "get_rank、keras5_test",
+      "observation": "脚本读入两份预测，但加权表达式的两项都取 keras5_test 的 target 列，各乘 0.5。该文件的输出等于神经网络预测的百分位排名。完整提交使用另一份融合脚本。",
+      "related": {
+        "file": "code/gbm_model291.py",
+        "lines": "L125-L152"
+      }
+    },
+    "why": "当两个模型的分数尺度差异明显时，百分位排名让它们按相对顺序贡献。先断言两路预测的 ID 一一对应，再检查每个输入能否影响结果。",
+    "risk": "这里核到的是仓库里的简版文件。仅凭这份文件无法还原作者实际提交的输入和分数。用排名做审核决策时还要重新选择阈值。"
+  },
+  "skyhuang1208/kaggle-porto-safe-driver-prediction": {
+    "rank": "Top 4%",
+    "title": "在验证集上选择融合权重",
+    "feature": "偏态变换、上采样、Embedding",
+    "model": "XGBoost、Keras",
+    "validation": "作者报告基模型分层 K 折，融合另用三次分层留出",
+    "blend": "比较概率加权与排名加权",
+    "summary": "尝试对不同方向的偏态变量作变换，并在部分模型中增加正例。组合阶段先粗搜权重，再结合交叉验证调整各模型的贡献。",
+    "techniques": [
+      "stratified",
+      "xgb",
+      "neural",
+      "embedding",
+      "imbalance",
+      "blend",
+      "rank"
+    ],
+    "evidence": {
+      "file": "codes/split_train_val.py",
+      "revision": "f7feb2146d77aa2df342a2ba73da4928ad796869",
+      "lines": "L5-L12",
+      "locator": "train_test_split、LCM_val",
+      "observation": "融合权重搜索用的脚本循环三次，每次按标签分层留出 30%。这三份验证集可能重叠。该脚本没有固定 random_state。"
+    },
+    "why": "分层可减轻小验证集正例数的波动。先固定每次划分并保留各模型的验证分数，再比较不同权重。",
+    "risk": "三次留出中，同一份保单可能反复被评估。选好权重后，应另用独立样本估算最终效果。"
+  },
+  "yudong-94/Kaggle-Safe-Driver-Prediction": {
+    "rank": "Top 15%",
+    "title": "追踪目标编码里的标签来源",
+    "feature": "独热编码、目标编码、SVD",
+    "model": "XGBoost、LightGBM",
+    "validation": "LightGBM 调参脚本使用五折 CV",
+    "blend": "排名均值或中位数",
+    "summary": "作者尝试用 SVD 寻找明显的聚类结构，没有得到预期结果。两种树模型效果接近，因此主要用训练较快的 LightGBM 做特征筛选和调参。",
+    "techniques": [
+      "target",
+      "xgb",
+      "lgb",
+      "rank",
+      "selection",
+      "kfold",
+      "tuning"
+    ],
+    "evidence": {
+      "file": "feature engineering/feature engineering.R",
+      "revision": "7839f1eaedb88e0c45dab8000f22b6275d6c5bac",
+      "lines": "L658-L679",
+      "locator": "ps_reg_01、ps_reg_02、perc",
+      "observation": "特征工程脚本按训练数据中每个取值的正例比例构造编码，再回填合并表。若直接把这些列交给下游交叉验证，验证标签就已参与均值计算。",
+      "related": {
+        "file": "modeling/lightGBM.R",
+        "lines": "L69-L93"
+      }
+    },
+    "why": "类别均值能把稀疏的取值转成风险信号。先划外折，再在外层训练集内交叉拟合编码。对验证集只应用外层训练集拟合的映射。",
+    "risk": "公开材料未确认每个提交都使用这组特征。复现时可翻转外层验证标签，检查训练编码是否保持一致。"
+  },
+  "entron/entity-embedding-rossmann": {
+    "rank": "第 3 名",
+    "title": "把类别映射到连续空间",
+    "feature": "Entity Embedding",
+    "model": "神经网络",
+    "validation": "",
+    "blend": "",
+    "summary": "让网络通过销售预测任务学习类别向量。仓库提供德国各州嵌入的可视化，能观察哪些地区的模式接近。主分支为论文版本，原比赛实现见 Kaggle 分支。",
+    "techniques": [
+      "embedding",
+      "neural"
+    ]
+  },
+  "mabrek/kaggle-rossman-store-sales": {
+    "rank": "第 66 名",
+    "title": "同时学习全局规律和单店差异",
+    "feature": "傅里叶项、促销前后距离",
+    "model": "全局 XGBoost、单店 Lasso",
+    "validation": "多段 6 周窗口",
+    "blend": "两模型平均",
+    "summary": "在对数销售额上训练全门店树模型和逐店线性模型。作者记录了交互特征在交叉验证中有益，但榜单上没有相同收益的情况。",
+    "techniques": [
+      "calendar",
+      "xgb",
+      "linear",
+      "time",
+      "blend",
+      "interaction"
+    ]
+  },
+  "zygmuntz/kaggle-rossmann": {
+    "rank": "公开基线",
+    "title": "三列分组得到稳健基线",
+    "feature": "门店、星期、是否促销",
+    "model": "分组中位数",
+    "validation": "",
+    "blend": "",
+    "summary": "只保留正销售记录，按三个字段计算中位数并连接到测试集。闭店日直接输出零，最后检查连接行数和缺失预测。",
+    "techniques": [
+      "calendar",
+      "aggregate"
+    ]
+  },
+  "kzh2ang/2019-kaggle-elo-top-11-solution": {
+    "rank": "第 11 名",
+    "title": "先聚合交易再识别异常标签",
+    "feature": "频次、时长、低相关特征组合",
+    "model": "LightGBM、XGBoost、H2O 等",
+    "validation": "比较本地 CV 与榜单",
+    "blend": "线性回归 Stacking",
+    "summary": "按卡和商户聚合，用频率与交易跨度衍生新特征，筛掉共线和低重要性列。约 32 个模型经线性回归融合，再以分类模块修正极端预测。",
+    "techniques": [
+      "frequency",
+      "aggregate",
+      "selection",
+      "lgb",
+      "xgb",
+      "linear",
+      "stack",
+      "forest"
+    ]
+  },
+  "Rjt5412/Elo-Merchant-Category-Recommendation": {
+    "rank": "公开实现",
+    "title": "把分类、分组回归和融合拆开",
+    "feature": "全特征与筛选后的特征",
+    "model": "分类器、LightGBM",
+    "validation": "",
+    "blend": "贝叶斯堆叠与最终融合",
+    "summary": "Models 目录将二分类、高低概率模型、全量与筛选特征下的 Stacking 分成独立 Notebook。阅读可从最终融合逆推各分支的输入和输出。",
+    "techniques": [
+      "lgb",
+      "stack"
+    ]
+  },
+  "aashishmalik7936/Elo-Merchant-Category-Recommendation": {
+    "rank": "公开实现",
+    "title": "对照两种提升树的训练实现",
+    "feature": "交易数据",
+    "model": "LightGBM、XGBoost",
+    "validation": "",
+    "blend": "",
+    "summary": "仓库分别提供两种梯度提升树的 Notebook。适合逐项检查两份代码的数据处理、训练参数和评估口径，作者未在说明中给出统一条件下的优劣结论。",
+    "techniques": [
+      "lgb",
+      "xgb"
+    ]
+  },
+  "diefimov/otto_2015": {
+    "rank": "第 4 名",
+    "title": "组合邻域与非线性模型",
+    "feature": "多种近邻配置",
+    "model": "KNN、ExtraTrees、SVC、神经网络、XGBoost",
+    "validation": "",
+    "blend": "Stacking",
+    "summary": "在 otto-py 目录中，近邻、线性、树和神经网络分别输出堆叠用的结果。先对照不同近邻版本，再查看多分类概率如何进入后续模型。",
+    "techniques": [
+      "neural",
+      "xgb",
+      "stack",
+      "linear"
+    ]
+  },
+  "tks0123456789/kaggle-Otto": {
+    "rank": "第 12 名",
+    "title": "用稀疏随机矩阵变换计数向量",
+    "feature": "RI、TRI、计数频率",
+    "model": "神经网络、XGBoost",
+    "validation": "",
+    "blend": "",
+    "summary": "将特征矩阵乘以稀疏随机矩阵。RI 限制每行的非零个数，TRI 限制每列。作者还尝试统计各个取值出现次数，比较不同特征与模型组合。",
+    "techniques": [
+      "frequency",
+      "xgb",
+      "neural"
+    ]
+  },
+  "ahara/kaggle_otto": {
+    "rank": "第 66 名",
+    "title": "区分尝试过的模型与最终组合",
+    "feature": "匿名计数",
+    "model": "神经网络、XGBoost、随机森林、SVM",
+    "validation": "",
+    "blend": "四类模型集成",
+    "summary": "仓库还包含正则化贪心森林和线性模型。作者明确说明最终组合只保留前四类，适合检查哪些模型贡献了不同的错误模式。",
+    "techniques": [
+      "xgb",
+      "neural",
+      "forest",
+      "blend"
+    ]
+  },
+  "diefimov/santander_2016": {
+    "rank": "第 3 名",
+    "title": "用三组排名合成最终提交",
+    "feature": "基模型输出",
+    "model": "多模型组合",
+    "validation": "",
+    "blend": "优化权重后汇总排名",
+    "summary": "final_ensemble.r 读取不同队员的模型输出，分别对三组加权结果取排名，求和后用最大值归一化。得到的是相对排序分数。",
+    "techniques": [
+      "rank"
+    ]
+  },
+  "bishwarup307/Santander_Customer_Satisfaction": {
+    "rank": "第 4 名",
+    "title": "跨模型检查特征选择",
+    "feature": "多种特征选择策略",
+    "model": "Elastic Net、XGBoost、RF、SVM、KNN",
+    "validation": "交叉验证",
+    "blend": "",
+    "summary": "作者尝试在不同筛选方式下训练线性、树和近邻模型，持续比较交叉验证表现。适合研究同一个弱信号在不同模型族里是否稳定。",
+    "techniques": [
+      "linear",
+      "xgb",
+      "forest",
+      "selection"
+    ]
+  },
+  "noahhhhhh/Santander_Customer_Satisfaction": {
+    "rank": "第 6 名",
+    "title": "从单行统计开始排查信号",
+    "feature": "零值数、缺失数、极值和离散度",
+    "model": "方法清单",
+    "validation": "",
+    "blend": "",
+    "summary": "仓库的特征工程笔记列出按行统计、类别频次与交互筛选等候选方法。这里记录其思路，未确认每一项均用于最终提交。",
+    "techniques": [
+      "selection"
+    ]
+  }
+}

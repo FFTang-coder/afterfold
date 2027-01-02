@@ -1,0 +1,18 @@
+[
+  {"id":"time","name":"向前验证与隔离期","input":"多行共享同一天，标签在观测日后两天成熟。","check":"验证以天为单位。检查所有训练标签在验证起点前已知。","methods":["time","leakage"]},
+  {"id":"group","name":"按实体分组验证","input":"每位用户有多条记录，目标是预测从未出现的用户。","check":"逐折检查用户交集，并确认每行恰好被验证一次。","methods":["group"]},
+  {"id":"stratified","name":"分层划分与基准率","input":"独立的 0/1 样本，正例很少。","check":"逐折打印正例数与占比。减少正例，观察何时无法覆盖每折。","methods":["stratified","imbalance"]},
+  {"id":"target","name":"嵌套折外目标编码","input":"含稀有类别的一列特征与二分类标签。","check":"外层训练集交叉拟合。翻转外层验证标签，两份编码均不得变化。","methods":["target","oof","leakage"]},
+  {"id":"aggregate","name":"明细表按时点聚合","input":"一行一笔申请及一对多的历史事件。每笔申请有独立截止日。","check":"剔除未来明细，保留无历史申请。合并后行数及主键不变。","methods":["aggregate"]},
+  {"id":"lag","name":"多步滞后窗口","input":"每天每门店一行，目标日与预测起点相隔 14 天。","check":"扰动预测起点之后的真实销量，目标行统计必须保持不变。","methods":["lag","rolling"]},
+  {"id":"cross","name":"同步横截面特征","input":"同一时刻多只股票的已到达快照。","check":"模拟个别快照迟到。对齐相同目标行，比较相对特征。","methods":["cross-section"]},
+  {"id":"frequency","name":"未见类别的频次编码","input":"独立的训练和验证类别列，含缺失与未见类别。","check":"映射和分母仅来自训练集。区分缺失标记与未知类别。","methods":["frequency"]},
+  {"id":"oof","name":"保存逐行 OOF 概率","input":"每行有唯一行号的二分类样本。","check":"每行只填一次。比较各折平均 AUC 与汇总 OOF AUC。","methods":["oof"]},
+  {"id":"trees","name":"共享折的树模型对照","input":"相同二分类特征和固定的折号。","check":"比较逻辑回归与随机森林的配对 AUC 差值，检查最差折。","methods":["forest","linear"]},
+  {"id":"ablation","name":"单组特征消融","input":"数值回归特征。是否加入交互项是唯一变量。","check":"计算逐折 MAE 降幅。正值表示加入特征后误差下降。","methods":["ablation","selection","kfold"]},
+  {"id":"threshold","name":"按错误成本选阈值","input":"模拟不平衡二分类，独立划分训练、调阈值和最终检验样本。","check":"在验证集定阈值后冻结。最终样本只评估一次。","methods":["imbalance"]},
+  {"id":"weight","name":"类别权重与概率误差","input":"有噪声且少数类稀少的独立样本。","check":"只在训练折内加权，同时看平均精度 AP 和 Brier 分数。","methods":["imbalance"]},
+  {"id":"stack","name":"双层交叉拟合堆叠","input":"两个基模型和一个二层模型。特征为数值且样本间独立。","check":"每个外折独立生成内层 OOF。以外层等权融合为对照。","methods":["stack","oof","blend"]},
+  {"id":"errors","name":"分组误差与长尾","input":"含实体、真实目标和两套同一批次的预测。","check":"总体与分组同时报告 MAE、WAPE 和样本数，零分母显式留空。","methods":["residual","selection"]},
+  {"id":"blend","name":"验证排名融合的两路输入","input":"同一验证集、两份带独立样本 ID 的分数表，第二份表的行序被打乱。","check":"先按 ID 对齐，逐路反转预测检查输出变化。对比单模、概率平均和排名平均的 AUC。","methods":["rank","blend"]}
+]

@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
 import "./style.css";
+import "./learn.css";
+import "./practice.css";
+import "./home-credit.css";
+import "./multitable.css";
+import "./ensemble.css";
 
 export const metadata: Metadata = {
   title: "AfterFold · Kaggle 比赛研读",
